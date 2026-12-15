@@ -225,6 +225,8 @@ Only vetted libraries are used: Python `cryptography`, `hashlib`, `hmac`, `secre
 | Password hashing (only if a standard ever requires it; SR-016 forbids app passwords) | argon2id with t = 2, m ≥ 19 MiB, p = 1 | anything else |
 | Random values | CSPRNG only: `secrets`, `os.urandom`, `crypto.getRandomValues`; ≥ 128 bits for tokens and IDs | `random`, `Math.random` for anything security-relevant |
 
+- Note: RS256 (RSA PKCS#1 v1.5 with SHA-256) is allowed only to authenticate to an external platform that mandates it (e.g. a GitHub App JWT), with a token lifetime of at most 10 minutes and the key in an SR-026 store. Never for the system's own signatures or tokens. The ≥ 3072-bit rule doesn't apply to keys the platform generates.
+
 Nonces and IVs are never reused with the same key. Every use of cryptography and every key is listed in the crypto inventory (lab-admin BASELINE).
 - Applies when: `CRYPTO`, `SECRET`
 - Refs: ASVS 11.2.1, 11.2.3, 11.3.1, 11.3.2, 11.3.3, 11.3.4, 11.4.1, 11.4.2, 11.5.1, 11.6.1, 11.6.2, Appendix C · A04:2025
@@ -289,7 +291,7 @@ The application role can write logs but not read or delete them.
 
 ### SR-026 Secrets handling (MUST, with SHOULD for federation)
 - **MUST:** no secret in code, repository history, container images, IaC, logs, issues or CI output. Push protection and gitleaks block commits containing secrets.
-- **MUST:** an unavoidable static secret is stored only in a managed store: GitHub Actions secrets scoped to an environment, or AWS SSM Parameter Store `SecureString` with the AWS-managed key. Read access is least privilege, there is a named owner, and it is rotated at least every 90 days.
+- **MUST:** an unavoidable static secret is stored only in a managed store: GitHub Actions secrets scoped to an environment, AWS SSM Parameter Store `SecureString` with the AWS-managed key, or AWS Secrets Manager with the AWS-managed key. Read access is least privilege, there is a named owner, and it is rotated at least every 90 days. CI may create and manage a secret but never reads or writes its value.
 - **SHOULD:** use short-lived federated credentials (OIDC) instead of any static secret wherever the platform supports it. The lab does this for AWS and the Claude API.
 - Applies when: `SECRET`, `CI`, `IAC`
 - Refs: ASVS 13.3.1, 13.3.2 · A07:2025
