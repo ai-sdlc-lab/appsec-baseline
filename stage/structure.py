@@ -4,6 +4,7 @@ Every `##` heading of the template must appear in the artifact with non-empty co
 (HTML comments and blank lines don't count). A template heading with `<placeholder>` matches
 any heading with that prefix, e.g. `## Repo: <name>` needs at least one `## Repo: ...`.
 The first heading must start with the artifact's ID (`# INT-0001`).
+A template comment `<!-- max-words: N -->` caps the artifact at N words, comments excluded (SPEC-A4: document economy).
 
 Usage: structure.py TEMPLATE ARTIFACT
 """
@@ -14,6 +15,7 @@ from pathlib import Path
 
 ID = re.compile(r"^(INT|SPEC|PLAN|TRACE|THREAT)-[0-9]{4}$")
 COMMENT = re.compile(r"<!--.*?-->", re.DOTALL)
+MAX_WORDS = re.compile(r"<!--\s*max-words:\s*([0-9]+)\s*-->")
 
 
 def _sections(text: str) -> list[tuple[str, str]]:
@@ -45,8 +47,13 @@ def check(template: Path, artifact: Path) -> list[str]:
     first = next((ln for ln in text.splitlines() if ln.startswith("# ")), "")
     if not first[2:].startswith(art_id):
         errs.append(f"first heading must start with {art_id}")
+    tpl = template.read_text()
+    m = MAX_WORDS.search(tpl)
+    words = len(COMMENT.sub("", text).split())
+    if m and words > int(m.group(1)):
+        errs.append(f"too long: {words} words, the limit is {m.group(1)}; cut to what the next stage needs")
     sections = _sections(text)
-    for want, _ in _sections(template.read_text()):
+    for want, _ in _sections(tpl):
         pat = _pattern(want)
         hits = [body for head, body in sections if pat.match(head)]
         if not hits:

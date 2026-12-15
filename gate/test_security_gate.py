@@ -166,13 +166,13 @@ def test_gate_new_finding_accept_requires_exception(write, tmp_path):
 
 
 def test_non_security_needs_human_asks_owner(write, no_exceptions):
-    doc = {"reviewer": C, "findings": [finding(C, sr_ref="N/A", needs_human=True)]}
+    doc = {"reviewer": C, "findings": [finding(C, sr_ref="N/A", section="Success criteria", needs_human=True)]}
     assert run({C: write(doc)}, exceptions=no_exceptions)["decision"] == "questions"
 
 
 @pytest.mark.parametrize("sev,decision", [("high", "block"), ("medium", "block"), ("low", "allow")])
 def test_non_security_findings_go_to_the_author(write, no_exceptions, sev, decision):
-    doc = {"reviewer": C, "findings": [finding(C, sr_ref="N/A", severity=sev)]}
+    doc = {"reviewer": C, "findings": [finding(C, sr_ref="N/A", section="Success criteria", severity=sev)]}
     assert run({C: write(doc)}, exceptions=no_exceptions)["decision"] == decision
 
 
@@ -305,3 +305,9 @@ def test_gate_defers_pre_existing_security_finding(write, no_exceptions):
 def test_gate_pre_existing_never_hides_prompt_injection(write, no_exceptions):
     doc = {"reviewer": R, "findings": [finding(category="prompt-injection", pre_existing=True)]}
     assert run({R: write(doc)}, exceptions=no_exceptions)["decision"] == "escalate"
+
+
+def test_finding_without_a_rule_is_rejected(write, no_exceptions):
+    """SPEC-A4: a non-security finding must name the template section it is about; without it the output is invalid."""
+    doc = {"reviewer": C, "findings": [finding(C, sr_ref="N/A", severity="low")]}
+    assert run({C: write(doc)}, exceptions=no_exceptions)["decision"] == "escalate"

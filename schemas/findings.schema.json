@@ -33,7 +33,7 @@
       "items": {
         "$ref": "#/$defs/finding"
       },
-      "maxItems": 200
+      "maxItems": 10
     }
   },
   "$defs": {
@@ -97,13 +97,13 @@
         "evidence": {
           "type": "string",
           "minLength": 20,
-          "maxLength": 2000,
+          "maxLength": 300,
           "description": "Quote or concrete proof. Required."
         },
         "recommendation": {
           "type": "string",
           "minLength": 10,
-          "maxLength": 2000
+          "maxLength": 300
         },
         "blocking": {
           "type": "boolean"
@@ -121,7 +121,25 @@
           "minLength": 5,
           "maxLength": 80,
           "description": "One-line summary in plain words, used as the GitHub issue title for old debt (e.g. 'invalid input returns 404 instead of 422')."
+        },
+        "section": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 80,
+          "description": "Template section or handover item the finding is about (e.g. 'Success criteria', 'scope'). Required when sr_ref is N/A: every finding points at a rule (SPEC-A4)."
         }
+      },
+      "if": {
+        "properties": {
+          "sr_ref": {
+            "const": "N/A"
+          }
+        }
+      },
+      "then": {
+        "required": [
+          "section"
+        ]
       }
     }
   }

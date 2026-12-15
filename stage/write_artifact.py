@@ -18,6 +18,7 @@ from validate import check
 
 sys.path.insert(0, str(HERE.parent / "gate"))
 from redact import redact
+from structure import COMMENT, MAX_WORDS
 
 DEST = re.compile(r"^docs/specs/[0-9]{4}-[a-z0-9-]+/(TRACE|THREAT)-[0-9]{4}\.md$")
 
@@ -31,6 +32,13 @@ def write(output: Path, root: Path, dest: str) -> str:
     art = json.loads(output.read_text()).get("artifact")
     if not art:
         raise InputError("reviewer output has no artifact")
+    tpl = (
+        Path(__file__).resolve().parent.parent / "templates" / f"{dest.rsplit('/', 1)[1].split('-')[0]}.md"
+    ).read_text()
+    m = MAX_WORDS.search(tpl)
+    words = len(COMMENT.sub("", art).split())
+    if m and words > int(m.group(1)):
+        raise InputError(f"artifact too long: {words} words, the limit is {m.group(1)} (SPEC-A4)")
     if redact(art)[1]:
         raise InputError("credential-like string in the artifact: escalate to the owner, nothing written")
     p = safe_path(root, dest)

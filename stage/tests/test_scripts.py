@@ -382,7 +382,7 @@ def _front(path: Path) -> dict:
 def test_agents_have_no_shell_or_network_tools():
     for p in (ROOT / "agents").glob("*.md"):
         tools = {t.strip() for t in _front(p)["tools"].split(",")}
-        assert tools <= {"Read", "Grep", "Glob", "StructuredOutput"}, p.name
+        assert tools <= {"Read", "Grep", "Glob", "Write"}, p.name  # Write: only their own result file (hook, SPEC-A4)
 
 
 def test_agents_match_spec_table():
@@ -479,3 +479,24 @@ def test_plan_files_include_root_files_without_extension():
 
     text = "## Repo: dogs-app\n| # | Files | Implements | Tests |\n|---|---|---|---|\n| D-01 | `Makefile`, `Dockerfile`, `uses: x@y`, `api/*.py` | SR-001 | `test_a` |\n"
     assert steps(text, "dogs-app")[0]["files"] == ["Makefile", "Dockerfile", "api/*.py"]
+
+
+def test_structure_enforces_word_limit(tmp_path):
+    from structure import check
+
+    tpl = tmp_path / "T.md"
+    tpl.write_text("# INT-<NNNN>: t\n<!-- max-words: 20 -->\n## Problem\n")
+    art = tmp_path / "INT-0001.md"
+    art.write_text("# INT-0001: x\n## Problem\n" + "word " * 30)
+    assert any("too long" in e for e in check(tpl, art))
+    art.write_text("# INT-0001: x\n## Problem\nshort <!-- " + "comment " * 50 + "-->")
+    assert check(tpl, art) == []
+
+
+def test_select_keeps_only_matching_requirements(tmp_path):
+    from select_reqs import select, triggers
+
+    reqs = (ROOT / "requirements/security-requirements.md").read_text()
+    out = select(reqs, triggers("# INT-0001: x\n\n## Triggers\nSECRET\n\n## Problem\nx\n"))
+    assert "### SR-026" in out and "### SR-001 " not in out and "| `SECRET` |" in out
+    assert "### SR-001 " in select(reqs, set())  # no triggers: everything

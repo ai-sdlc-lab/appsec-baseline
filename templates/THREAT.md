@@ -1,5 +1,8 @@
 # THREAT-<NNNN>: threat model
 
+<!-- max-words: 800 -->
+<!-- Handover to the plan stage: the change's trust boundaries, each credible threat with its mitigation ID, requirement and test; nothing generic. -->
+
 <!-- Written by the security-architect; the session writes this file with stage/write_artifact.py. Do not edit by hand. Mitigation IDs (M-01, …) stay stable across rounds and stages. -->
 
 ## Scope and change summary
