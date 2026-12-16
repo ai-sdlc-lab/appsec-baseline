@@ -181,7 +181,16 @@ def run(a) -> Result:
         diff = changed(head, a.base_sha, a.head_sha)
         m = REF_CHANGE.match(a.head_ref or "")
         change = m["n"] if m else None
-        need = required(stages, diff["kind"], diff["paths"], change)
+        if change is None and diff["kind"] == "code" and a.base_ref == "main":
+            # A fix made directly, not through the stages: no stage reviews exist to check. Only the owner merges into
+            # main and reviews it there (lab-admin #51). Into a feature branch, where agents merge themselves, a code
+            # change without a change number stays rejected, so no stage review can be skipped.
+            r.notes.append(
+                "direct change into main, not part of a staged change: no stage reviews to check; the owner reviews it"
+            )
+            need = {}
+        else:
+            need = required(stages, diff["kind"], diff["paths"], change)
     except (InputError, OSError, ValueError, KeyError) as e:
         r.fail(f"input.rejected: {e}")
         return r

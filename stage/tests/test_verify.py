@@ -77,6 +77,18 @@ def test_verify_fails_code_pr_without_stage_folder(repo):
     assert any("no folder" in f or "missing report" in f for f in res.failures)
 
 
+def test_verify_direct_fix_into_main_passes_with_a_note(repo):
+    """lab-admin #51: a fix PR into main (no change number) has no stage reviews to check; the owner reviews it."""
+    (repo.head / "api/main.py").write_text("print('changed')\n")
+    sha = repo.commit()
+    res = verify.run(args(repo, sha, ref="fix/readable-final-pr", base_ref="main"))
+    assert res.failures == [] and any("direct change into main" in n for n in res.notes)
+    into_feature = verify.run(args(repo, sha, ref="fix/readable-final-pr", base_ref="feature/0001-demo"))
+    assert any(
+        "need a change number" in f for f in into_feature.failures
+    )  # agents merge there: reviews can't be skipped
+
+
 def code_change(r, reviewed, extra_files=()):
     (r.head / "api/main.py").write_text("print('changed')\n")
     for p in extra_files:

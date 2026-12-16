@@ -77,6 +77,12 @@ CAUSES = [
         "the lock doesn't match appsec-baseline main",
         "bump appsec-baseline.lock",
     ),
+    (
+        r"code changes need a change number",
+        "Code on a branch without a change number",
+        "agents merge into feature branches themselves, so code there must come from a reviewed stage/NNNN-… branch",
+        "make the change through /stage, or open the PR into main for the owner to review",
+    ),
 ]
 
 
