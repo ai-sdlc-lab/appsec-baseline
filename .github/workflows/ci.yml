@@ -27,7 +27,7 @@ jobs:
           pip install --quiet --require-hashes -r gate/requirements.txt -r gate/requirements-dev.txt
       - name: Lint and test gate and stage scripts
         run: |
-          ruff check --line-length 120 gate stage && ruff format --line-length 120 --check gate stage
+          ruff check gate stage && ruff format --check gate stage
           python -m pytest -q gate stage/tests
       - name: Schemas are valid JSON Schema 2020-12
         run: |
