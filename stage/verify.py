@@ -281,7 +281,7 @@ def main(argv=None) -> int:
         event(kind, "failure", level="WARN", reason="check_failed", item=x, **common)
     event("verify.pass" if ok else "verify.fail", "success" if ok else "failure", failures=len(r.failures), **common)
     if a.comment and not ok:
-        Path(a.comment).write_text(comment(MARKER, "verify: failed", r.failures))
+        Path(a.comment).write_text(comment(MARKER, "verify", r.failures))
     return 0 if ok else 1
 
 

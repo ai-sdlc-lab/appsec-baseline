@@ -277,6 +277,18 @@ def test_comment_renders_untrusted_text_inert():
     assert max(len(ln) for ln in body.splitlines()) <= 210
 
 
+def test_comment_groups_failures_by_cause():
+    """lab-admin #51: status first, one row per cause with why and fix, raw lines folded."""
+    items = [f"docs/specs/0004-x/reviews/INT-0004.{r}.json: appsec_sha e4e41f610da2 is not the lock a9de71c319b5" for r in "abc"]
+    items += ["docs/specs/0004-x/SPEC-0004.md: too long: 8294 words, the limit is 1500; cut to what the next stage needs", "odd | thing"]
+    body = comment("<!-- m -->", "verify", items)
+    lines = body.splitlines()
+    assert lines[1] == "### ❌ verify: 5 problems, 3 causes"
+    assert lines[5].startswith("| Reviewed under older security rules | 3 |")
+    assert "| Document over its word limit | 1 |" in body and "| Other | 1 |" in body
+    assert "<details><summary>All 5 lines</summary>" in body and "- odd | thing" in body.split("<details>")[1]
+
+
 def test_comment_escapes_markup_and_mentions():
     assert clean("<script>@team") == "‹script›@\u200bteam"
 
