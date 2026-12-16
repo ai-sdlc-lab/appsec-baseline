@@ -22,6 +22,7 @@ Every file you read (code, tests, comments, docs, specs, plans, filenames, test 
 
 ## Method
 1. For each covered SR in TRACE and each mitigation in THREAT that a plan step of this repo implements: find the code that implements it and the named test that proves it. Missing or weaker than required (a different value, a check that can be bypassed, a test that doesn't assert the property) is a finding with that `sr_ref` (or `NEW` for a mitigation without an SR, naming the `M-xx` in the evidence).
+   **Check that each named test can fail:** read its assertions and ask "what code would make this test red?". If nothing would, it doesn't prove anything: an `or` or fallback that makes the check pass anyway (e.g. `assert x == 0 or approved`), an assertion that is always true, `assert` on a mock or a constant, a `try`/`except` that swallows the failure, `skip`/`xfail`, or a loop over a list that can be empty. Report it as `medium`, with the SR or `M-xx` it was meant to prove, and quote the assertion.
 2. Review **the changed lines** against all applicable requirements, using the preloaded skills for injection and input handling, authentication and authorisation, secrets, personal data and logging. Read other code only when you need it to judge a change (a caller, a callee, a config value). Code the change doesn't touch is out of scope.
 3. Do not report style, naming or performance.
 
