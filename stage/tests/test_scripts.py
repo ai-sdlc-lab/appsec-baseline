@@ -279,8 +279,14 @@ def test_comment_renders_untrusted_text_inert():
 
 def test_comment_groups_failures_by_cause():
     """lab-admin #51: status first, one row per cause with why and fix, raw lines folded."""
-    items = [f"docs/specs/0004-x/reviews/INT-0004.{r}.json: appsec_sha e4e41f610da2 is not the lock a9de71c319b5" for r in "abc"]
-    items += ["docs/specs/0004-x/SPEC-0004.md: too long: 8294 words, the limit is 1500; cut to what the next stage needs", "odd | thing"]
+    items = [
+        f"docs/specs/0004-x/reviews/INT-0004.{r}.json: appsec_sha e4e41f610da2 is not the lock a9de71c319b5"
+        for r in "abc"
+    ]
+    items += [
+        "docs/specs/0004-x/SPEC-0004.md: too long: 8294 words, the limit is 1500; cut to what the next stage needs",
+        "odd | thing",
+    ]
     body = comment("<!-- m -->", "verify", items)
     lines = body.splitlines()
     assert lines[1] == "### ❌ verify: 5 problems, 3 causes"
