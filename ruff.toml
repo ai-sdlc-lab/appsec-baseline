@@ -1,0 +1,1 @@
+line-length = 120  # the one setting CI and local runs share (lab-admin #51 slip: CI passed it as a flag)
