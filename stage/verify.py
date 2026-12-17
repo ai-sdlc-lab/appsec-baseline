@@ -26,9 +26,11 @@ import plan_drift
 import structure
 from classify import changed
 from common import (
+    PRODUCES,
     REPO_EXCEPTIONS,
     STAGE_PREFIX,
     InputError,
+    artifact_hash,
     change_of,
     env,
     git,
@@ -45,8 +47,8 @@ MARKER = "<!-- appsec-verify -->"
 LOCK = re.compile(r"^[0-9a-f]{40}$")
 REF_CHANGE = re.compile(r"^(?:stage|feature)/(?P<n>[0-9]{4})-")
 EXCEPTIONS = REPO_EXCEPTIONS  # the product repo's own exceptions (read from the PR head)
-PRODUCES = {("spec", "security-requirements-auditor"): "TRACE", ("spec", "security-architect"): "THREAT"}
-TEMPLATES = {"INT": "INT.md", "SPEC": "SPEC.md", "PLAN": "PLAN.md", "TRACE": "TRACE.md", "THREAT": "THREAT.md"}
+TEMPLATES = {k: f"{k}.md" for k in ("INT", "SPEC", "PLAN", "DESIGN", "TRACE", "THREAT")}
+PLAN_KINDS = ("DESIGN", "PLAN")  # the document with the `## Repo:` steps table: DESIGN (two stages) or PLAN (before)
 
 
 class Result:
@@ -85,10 +87,13 @@ def required(stages: dict, kind: str, paths: list[str], change: str | None) -> d
             continue
         name = p.rsplit("/", 1)[-1]
         for stage, prefix in STAGE_PREFIX.items():
-            if stage != "code" and name == f"{prefix}-{c[0]}.md":
+            if stage != "code" and stage in stages["stages"] and name == f"{prefix}-{c[0]}.md":
                 need[(c[0], stage)] = list(stages["stages"][stage]["reviewers"])
-        if name in (f"TRACE-{c[0]}.md", f"THREAT-{c[0]}.md"):  # produced at the spec stage (M-05)
-            need[(c[0], "spec")] = list(stages["stages"]["spec"]["reviewers"])
+        if name in (f"TRACE-{c[0]}.md", f"THREAT-{c[0]}.md"):  # produced by the design (or spec) reviewers (M-05)
+            src = next((s for s in ("design", "spec") if s in stages["stages"]), None)
+            if src is None:
+                raise InputError("stages.yml has no stage that produces TRACE/THREAT (design or spec)")
+            need[(c[0], src)] = list(stages["stages"][src]["reviewers"])
     if kind == "code":
         if not change:
             raise InputError("code changes need a change number in the branch name (stage/NNNN-… or feature/NNNN-…)")
@@ -129,7 +134,7 @@ def check_report(head: Path, folder: Path, n: str, stage: str, reviewer: str, lo
             except InputError as e:
                 r.fail(f"{rp}: {e}")
                 continue
-            if not p.is_file() or sha256_file(p) != digest:
+            if not p.is_file() or (artifact_hash(p) if kind == "files" else sha256_file(p)) != digest:
                 r.fail(f"{rp}: {rel} changed after review (hash mismatch)")
     if stage != "code":
         art = f"{rel_folder}/{STAGE_PREFIX[stage]}-{n}.md"
@@ -222,7 +227,7 @@ def run(a) -> Result:
     tpl_src = head if bootstrap else base  # a PR can't weaken the templates that judge it
     template_dirs = [tpl_src / ".claude/skills/stage/templates", ROOT / "templates"]
     for p in diff["paths"]:
-        m = re.match(r"^docs/specs/[0-9]{4}-[a-z0-9-]+/(INT|SPEC|PLAN|TRACE|THREAT)-[0-9]{4}\.md$", p)
+        m = re.match(r"^docs/specs/[0-9]{4}-[a-z0-9-]+/(INT|SPEC|PLAN|DESIGN|TRACE|THREAT)-[0-9]{4}\.md$", p)
         if not m or not (head / p).is_file():
             continue
         tpl = next((d / TEMPLATES[m.group(1)] for d in template_dirs if (d / TEMPLATES[m.group(1)]).is_file()), None)
@@ -230,7 +235,7 @@ def run(a) -> Result:
             r.fail(f"{p}: no template {TEMPLATES[m.group(1)]}")
             continue
         r.failures += [f"{p}: {e}" for e in structure.check(tpl, head / p)]
-        if m.group(1) == "PLAN":
+        if m.group(1) in PLAN_KINDS:
             folder = (head / p).parent
             nn = p.split("/")[2][:4]
             tr, th = folder / f"TRACE-{nn}.md", folder / f"THREAT-{nn}.md"
@@ -243,9 +248,12 @@ def run(a) -> Result:
 
     if diff["kind"] == "code" and change:
         folder = change_folder(head, change)
-        plan_file = folder / f"PLAN-{change}.md" if folder else None
-        if not plan_file or not plan_file.is_file():
-            r.fail(f"change {change}: PLAN-{change}.md missing")
+        plan_file = next(
+            (folder / f"{k}-{change}.md" for k in PLAN_KINDS if folder and (folder / f"{k}-{change}.md").is_file()),
+            None,
+        )
+        if not plan_file:
+            r.fail(f"change {change}: DESIGN-{change}.md (or PLAN-{change}.md) missing")
         else:
             text = plan_file.read_text()
             rel = folder.relative_to(head).as_posix()
