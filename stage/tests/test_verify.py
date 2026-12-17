@@ -351,3 +351,97 @@ def test_verify_deferred_low_needs_no_issue_medium_does(repo):
     assert verify.run(args(repo, intent_change(repo, findings=[low]))).failures == []
     med = sr_finding("deferred", severity="medium", pre_existing=True, summary="invalid input returns 404 not 422")
     assert any("invalid" in x for x in verify.run(args(repo, intent_change(repo, findings=[med]))).failures)
+
+
+# --- two-stage process: design (DESIGN-NNNN.md, spec and plan in one) and code ---------------------------------------
+
+DESIGN_STAGES = {
+    "version": 1,
+    "max_rounds": 2,
+    "stages": {
+        "design": {"reviewers": ["security-requirements-auditor", "security-architect"]},
+        "code": {
+            "reviewers": [],
+            "conditional": {
+                "security-code-reviewer": "^(?!\\.github/|infra/)",
+                "architecture-conformance": "^",
+                "workflow-iac-reviewer": "^(\\.github/|infra/)",
+            },
+        },
+    },
+}
+DESIGN = f"{CH}/DESIGN-0001.md"
+DESIGN_TEMPLATE = "# DESIGN-<NNNN>: <title>\n\n## Problem\n\n## Behaviour\n\n## Repo: <name>\n"
+DESIGN_TEXT = (
+    "# DESIGN-0001: demo\n\n## Problem\nSomething.\n\n## Behaviour\n1. It works.\n\n"
+    "## Repo: dogs-app\n| # | Files | Implements | Tests |\n|---|---|---|---|\n"
+    "| D-01 | `api/main.py` | SR-001, M-01 | `test_x` |\n"
+)
+TRACE_TEXT = "# TRACE-0001\n\n| SR-001 | x | covered |\n"
+THREAT_TEXT = "# THREAT-0001\n\n## Required mitigations\n| M-01 | x |\n"
+
+
+def design_repo(r):
+    """The base branch runs the two-stage process (verify reads stages.yml and templates from the base)."""
+    import yaml
+
+    (r.base / "stages.yml").write_text(yaml.safe_dump(DESIGN_STAGES))
+    (r.base / ".claude/skills/stage/templates/DESIGN.md").write_text(DESIGN_TEMPLATE)
+    return r
+
+
+def design_change(r, skip=None, text=DESIGN_TEXT):
+    from common import artifact_hash
+
+    trace, threat = f"{CH}/TRACE-0001.md", f"{CH}/THREAT-0001.md"
+    (r.head / DESIGN).parent.mkdir(parents=True, exist_ok=True)
+    for p, t in ((DESIGN, text), (trace, TRACE_TEXT), (threat, THREAT_TEXT)):
+        (r.head / p).write_text(t)
+    files = {DESIGN: artifact_hash(r.head / DESIGN)}
+    for rev, out in (("security-requirements-auditor", trace), ("security-architect", threat)):
+        if rev != skip:
+            prod = {out: sha256_file(r.head / out)}
+            dump(
+                r.head / f"{CH}/reviews/DESIGN-0001.{rev}.json",
+                report(rev, "design", "0001", files, r.lock, produced=prod),
+            )
+    return r.commit()
+
+
+def test_verify_design_stage_passes_with_both_reports(repo):
+    res = verify.run(args(design_repo(repo), design_change(repo), ref="stage/0001-design"))
+    # the stub TRACE/THREAT files fail their own template's structure check; everything else passes
+    assert [f for f in res.failures if not f.startswith((f"{CH}/TRACE-", f"{CH}/THREAT-"))] == []
+
+
+def test_verify_design_stage_needs_both_security_reviewers(repo):
+    res = verify.run(args(design_repo(repo), design_change(repo, skip="security-architect"), ref="stage/0001-design"))
+    assert any("DESIGN-0001.security-architect.json" in f and "missing" in f for f in res.failures)
+
+
+def test_design_steps_can_change_without_a_new_review_the_rest_cannot(repo):
+    """The code stage keeps the `## Repo:` steps true to the code; everything above them stays as reviewed."""
+    design_repo(repo)
+    design_change(repo)
+    (repo.head / DESIGN).write_text(DESIGN_TEXT + "| D-02 | `api/other.py` | M-01 | `test_y` |\n")
+    steps_only = verify.run(args(repo, repo.commit(), ref="stage/0001-code"))
+    assert not any("changed after review" in f for f in steps_only.failures)
+    (repo.head / DESIGN).write_text(DESIGN_TEXT.replace("1. It works.", "1. It works, without limits."))
+    behaviour = verify.run(args(repo, repo.commit(), ref="stage/0001-code"))
+    assert any(f"{DESIGN} changed after review" in f for f in behaviour.failures)
+
+
+def test_verify_design_crosscheck_needs_a_step_per_mitigation(repo):
+    text = DESIGN_TEXT.replace("SR-001, M-01", "SR-001")
+    res = verify.run(args(design_repo(repo), design_change(repo, text=text), ref="stage/0001-design"))
+    assert any("M-01: no plan step with a named test" in f for f in res.failures)
+
+
+def test_verify_code_stage_checks_drift_against_the_design(repo):
+    design_repo(repo)
+    design_change(repo)
+    (repo.head / "api/main.py").write_text("print('changed')\n")
+    (repo.head / "api/unplanned.py").write_text("x = 1\n")
+    res = verify.run(args(repo, repo.commit(), ref="stage/0001-code"))
+    assert any("api/unplanned.py: not listed" in f for f in res.failures)
+    assert any("CODE-0001.architecture-conformance.json" in f for f in res.failures)  # code review: 2 reviewers

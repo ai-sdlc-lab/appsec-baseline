@@ -20,7 +20,14 @@ SECURITY_REVIEWERS = {
     "workflow-iac-reviewer",
     "security-tester",
 }
-STAGE_PREFIX = {"intent": "INT", "spec": "SPEC", "plan": "PLAN", "code": "CODE"}
+STAGE_PREFIX = {"intent": "INT", "spec": "SPEC", "plan": "PLAN", "design": "DESIGN", "code": "CODE"}
+# The stage whose reviewers write TRACE (auditor) and THREAT (architect): design in the two-stage process, spec before.
+PRODUCES = {
+    ("spec", "security-requirements-auditor"): "TRACE",
+    ("spec", "security-architect"): "THREAT",
+    ("design", "security-requirements-auditor"): "TRACE",
+    ("design", "security-architect"): "THREAT",
+}
 CHANGE_DIR = re.compile(r"^docs/specs/(?P<n>[0-9]{4})-(?P<slug>[a-z0-9]+(?:-[a-z0-9]+)*)/")
 SAFE_PATH = re.compile(r"^[A-Za-z0-9._/-]{1,300}$")
 
@@ -79,6 +86,20 @@ def sha256_file(path: Path) -> str:
         for chunk in iter(lambda: fh.read(65536), b""):
             h.update(chunk)
     return h.hexdigest()
+
+
+STEPS = re.compile(r"^## Repo: ", re.MULTILINE)
+
+
+def artifact_hash(path: Path) -> str:
+    """The hash a review report records for a file. A DESIGN document's `## Repo:` steps sections (files and named
+    tests) are left out: the code stage keeps them true to the code (plan drift and named tests check them in CI)
+    without invalidating the design review of everything above them."""
+    if not re.fullmatch(r"DESIGN-[0-9]{4}\.md", path.name):
+        return sha256_file(path)
+    text = path.read_bytes().decode("utf-8", "replace")
+    m = STEPS.search(text)
+    return hashlib.sha256((text[: m.start()] if m else text).encode()).hexdigest()
 
 
 def load_yaml(path: Path):

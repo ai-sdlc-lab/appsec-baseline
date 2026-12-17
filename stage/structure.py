@@ -13,7 +13,7 @@ import re
 import sys
 from pathlib import Path
 
-ID = re.compile(r"^(INT|SPEC|PLAN|TRACE|THREAT)-[0-9]{4}$")
+ID = re.compile(r"^(INT|SPEC|PLAN|DESIGN|TRACE|THREAT)-[0-9]{4}$")
 COMMENT = re.compile(r"<!--.*?-->", re.DOTALL)
 MAX_WORDS = re.compile(r"<!--\s*max-words:\s*([0-9]+)\s*-->")
 
